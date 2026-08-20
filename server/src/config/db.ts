@@ -10,16 +10,17 @@ export interface DatabaseStatus {
 export const connectDatabase = async (): Promise<void> => {
   try {
     mongoose.set('strictQuery', true);
-    
-    // Set connection timeout options
+
     const conn = await mongoose.connect(env.mongodbUri, {
-      serverSelectionTimeoutMS: 5000,
+      dbName: 'hiremind-ai',
+      serverSelectionTimeoutMS: 2000,
+      connectTimeoutMS: 2000,
     });
 
     console.log(`[DATABASE] MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);
   } catch (error) {
-    console.error(`[DATABASE] MongoDB Connection Error: ${(error as Error).message}`);
-    console.warn('[DATABASE] Backend running with database disconnected state. Retrying in background...');
+    console.error(`[DATABASE] MongoDB Connection Warning: ${(error as Error).message}`);
+    console.warn('[DATABASE] Backend running with database retry state.');
   }
 };
 

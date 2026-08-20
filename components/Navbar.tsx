@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
-import { Sparkles, Sun, Moon, Menu, X, ArrowRight, ShieldCheck } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { Sparkles, Sun, Moon, Menu, X, ArrowRight, ShieldCheck, LogOut, User, Briefcase, FileText, Cpu } from 'lucide-react';
 
 export default function Navbar() {
   const [mounted, setMounted] = useState(false);
   const { theme, setTheme } = useTheme();
+  const { currentUser, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -23,6 +25,13 @@ export default function Navbar() {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  const getDashboardRoute = () => {
+    if (!currentUser) return '/login';
+    if (currentUser.role === 'candidate') return '/candidate';
+    if (currentUser.role === 'admin') return '/admin';
+    return `/${currentUser.role.replace('_', '-')}`;
+  };
 
   return (
     <header
@@ -51,31 +60,52 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-8">
-          <a
-            href="#product"
+        <nav className="hidden md:flex items-center gap-7">
+          <Link
+            href="/jobs"
+            className="text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 transition-colors flex items-center gap-1.5"
+          >
+            <Briefcase className="w-4 h-4 text-brand-500" />
+            Job Openings
+          </Link>
+          
+          {isAuthenticated && currentUser?.role === 'candidate' && (
+            <>
+              <Link
+                href="/candidate/resume"
+                className="text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 transition-colors flex items-center gap-1.5"
+              >
+                <Cpu className="w-4 h-4 text-brand-400" />
+                AI Resume Hub
+              </Link>
+
+              <Link
+                href="/candidate/applications"
+                className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors flex items-center gap-1.5"
+              >
+                <FileText className="w-4 h-4 text-accent-cyan" />
+                My Applications
+              </Link>
+            </>
+          )}
+
+          {(currentUser?.role === 'recruiter' || currentUser?.role === 'hiring_manager' || currentUser?.role === 'admin') && (
+            <Link
+              href="/recruiter/jobs"
+              className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors flex items-center gap-1.5"
+            >
+              <Briefcase className="w-4 h-4 text-accent-emerald" />
+              Recruiter Hub
+            </Link>
+          )}
+
+          <Link
+            href="/demo"
             className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
           >
-            Product
-          </a>
-          <a
-            href="#features"
-            className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-          >
-            AI Features
-          </a>
-          <a
-            href="#how-it-works"
-            className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-          >
-            How It Works
-          </a>
-          <a
-            href="#about"
-            className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-          >
-            About
-          </a>
+            Demo Workspace
+          </Link>
+
           <Link
             href="/status"
             className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
@@ -87,7 +117,6 @@ export default function Navbar() {
 
         {/* Desktop Action Buttons & Theme Switcher */}
         <div className="hidden md:flex items-center gap-3">
-          {/* Theme Toggle */}
           {mounted && (
             <button
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -102,22 +131,40 @@ export default function Navbar() {
             </button>
           )}
 
-          {/* Sign In */}
-          <Link
-            href="/demo"
-            className="text-sm font-medium px-4 py-2 text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-white transition-colors"
-          >
-            Sign In
-          </Link>
-
-          {/* Get Started Button */}
-          <Link
-            href="/demo"
-            className="text-sm font-medium px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-500/30 transition-all flex items-center gap-1.5 group"
-          >
-            Get Started
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-          </Link>
+          {isAuthenticated && currentUser ? (
+            <div className="flex items-center gap-3">
+              <Link
+                href={getDashboardRoute()}
+                className="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 border border-slate-200 dark:border-slate-700"
+              >
+                <User className="w-3.5 h-3.5 text-brand-500" />
+                {currentUser.firstName} ({currentUser.role})
+              </Link>
+              <button
+                onClick={() => logout()}
+                className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                title="Sign Out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login"
+                className="text-sm font-medium px-4 py-2 text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-white transition-colors"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/register"
+                className="text-sm font-medium px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-500/30 transition-all flex items-center gap-1.5 group"
+              >
+                Register
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Mobile menu trigger */}
@@ -149,58 +196,30 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="md:hidden bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 px-4 pt-2 pb-6 space-y-4">
           <nav className="flex flex-col space-y-3">
-            <a
-              href="#product"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-medium text-slate-700 dark:text-slate-200 py-1"
-            >
-              Product
-            </a>
-            <a
-              href="#features"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-medium text-slate-700 dark:text-slate-200 py-1"
-            >
-              AI Features
-            </a>
-            <a
-              href="#how-it-works"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-medium text-slate-700 dark:text-slate-200 py-1"
-            >
-              How It Works
-            </a>
-            <a
-              href="#about"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-medium text-slate-700 dark:text-slate-200 py-1"
-            >
-              About
-            </a>
             <Link
-              href="/status"
+              href="/jobs"
               onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-medium text-brand-600 dark:text-brand-400 py-1 flex items-center gap-1.5"
+              className="text-sm font-semibold text-slate-800 dark:text-slate-100 py-1"
             >
-              <ShieldCheck className="w-4 h-4" /> Platform Status
+              Browse Jobs
+            </Link>
+            {isAuthenticated && currentUser?.role === 'candidate' && (
+              <Link
+                href="/candidate/resume"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-sm font-semibold text-brand-500 py-1"
+              >
+                AI Resume Hub
+              </Link>
+            )}
+            <Link
+              href="/demo"
+              onClick={() => setMobileMenuOpen(false)}
+              className="text-sm font-medium text-slate-700 dark:text-slate-200 py-1"
+            >
+              Demo Workspace
             </Link>
           </nav>
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2.5">
-            <Link
-              href="/demo"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center text-sm font-medium py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/demo"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center text-sm font-medium py-2.5 rounded-lg bg-brand-600 text-white"
-            >
-              Get Started
-            </Link>
-          </div>
         </div>
       )}
     </header>

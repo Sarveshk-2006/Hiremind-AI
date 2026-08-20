@@ -17,6 +17,15 @@ const startServer = async (): Promise<void> => {
     logger.info(`Health Endpoint: http://localhost:${env.port}/api/health`);
   });
 
+  // Global exception safety handlers to keep server alive during transient DB network retries
+  process.on('unhandledRejection', (reason) => {
+    logger.error(`[UNHANDLED REJECTION] ${reason}`);
+  });
+
+  process.on('uncaughtException', (error) => {
+    logger.error(`[UNCAUGHT EXCEPTION] ${error.message}`);
+  });
+
   // Graceful Shutdown Handling
   const shutdown = async (signal: string) => {
     logger.info(`Received ${signal}. Gracefully shutting down HireMind AI server...`);

@@ -2,6 +2,8 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
+import path from 'path';
 import { env } from './config/env';
 import apiRouter from './routes';
 import { notFoundHandler } from './middleware/notFound';
@@ -11,7 +13,10 @@ export const createApp = (): Application => {
   const app: Application = express();
 
   // Security Middleware
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  // Cookie Parser
+  app.use(cookieParser());
 
   // CORS Configuration
   const allowedOrigins = [
@@ -23,7 +28,6 @@ export const createApp = (): Application => {
   app.use(
     cors({
       origin: (origin, callback) => {
-        // Allow requests with no origin (like mobile apps or curl requests)
         if (!origin || allowedOrigins.includes(origin) || env.nodeEnv === 'development') {
           callback(null, true);
         } else {
@@ -39,6 +43,9 @@ export const createApp = (): Application => {
   // Request Body Parsing with Size Limits
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  // Serve static uploads directory
+  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
   // HTTP Request Logging
   if (env.nodeEnv !== 'test') {

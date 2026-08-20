@@ -38,3 +38,7 @@ next-env.d.ts
 *.sln
 *.sw?
 .DS_Store
+
+# Uploaded Files
+server/uploads/
+uploads/

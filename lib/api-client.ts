@@ -6,30 +6,229 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
-export interface HealthResponse {
-  success: boolean;
-  service: string;
-  status: string;
-  timestamp: string;
-  environment: string;
-  database: {
-    status: string;
-    connected: boolean;
-    host?: string;
-    name?: string;
+export interface UserProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  email: string;
+  role: 'candidate' | 'recruiter' | 'hiring_manager' | 'interviewer' | 'admin';
+  avatarUrl?: string;
+  phone?: string;
+  isEmailVerified: boolean;
+  isActive: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobItem {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  department: string;
+  location: string;
+  employmentType: 'full_time' | 'part_time' | 'contract' | 'internship' | 'freelance';
+  workplaceType: 'onsite' | 'hybrid' | 'remote';
+  experienceLevel: 'entry' | 'junior' | 'mid' | 'senior' | 'lead';
+  salaryRange?: { min?: number; max?: number; currency?: string };
+  skills: string[];
+  requiredSkills?: string[];
+  preferredSkills?: string[];
+  requirements: string[];
+  responsibilities: string[];
+  benefits: string[];
+  status: 'draft' | 'published' | 'paused' | 'closed';
+  createdBy: string | { _id: string; firstName: string; lastName: string; email: string };
+  hiringManagerId?: string;
+  applicationDeadline?: string;
+  publishedAt?: string;
+  closedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationItem {
+  id: string;
+  jobId: string | JobItem;
+  candidateId: string | { _id: string; firstName: string; lastName: string; email: string; avatarUrl?: string; phone?: string };
+  status: 'applied' | 'screening' | 'shortlisted' | 'interview' | 'assessment' | 'offer' | 'hired' | 'rejected' | 'withdrawn';
+  coverLetter?: string;
+  resumeUrl?: string;
+  resumeFileName?: string;
+  appliedAt: string;
+  lastStatusChangedAt: string;
+  withdrawnAt?: string;
+  recruiterNotes?: string;
+  candidateProfile?: CandidateProfileData | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CandidateProfileData {
+  id?: string;
+  userId?: string;
+  headline?: string;
+  bio?: string;
+  location?: string;
+  phone?: string;
+  skills: string[];
+  yearsOfExperience: number;
+  education: Array<{ institution: string; degree: string; fieldOfStudy?: string; startDate?: string; endDate?: string }>;
+  experience: Array<{ company: string; jobTitle: string; startDate?: string; endDate?: string; current?: boolean; description?: string; skills?: string[] }>;
+  projects: Array<{ name: string; description?: string; url?: string }>;
+  certifications: Array<{ name: string; issuer?: string; issueDate?: string }>;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  resumeUrl?: string;
+  resumeFileName?: string;
+}
+
+export interface ResumeParsedData {
+  personal: {
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    location: string | null;
+  };
+  summary: string | null;
+  skills: {
+    technical: string[];
+    tools: string[];
+    frameworks: string[];
+    languages: string[];
+    databases: string[];
+    cloud: string[];
+  };
+  experience: Array<{
+    company: string;
+    title: string;
+    startDate: string | null;
+    endDate: string | null;
+    current: boolean;
+    description: string;
+    skills: string[];
+  }>;
+  education: Array<{
+    institution: string;
+    degree: string;
+    field: string | null;
+    startDate: string | null;
+    endDate: string | null;
+  }>;
+  projects: Array<{
+    name: string;
+    description: string;
+    technologies: string[];
+    url: string | null;
+  }>;
+  certifications: Array<{
+    name: string;
+    issuer: string | null;
+    date: string | null;
+  }>;
+  achievements: Array<{
+    title: string;
+    description: string;
+  }>;
+}
+
+export interface ResumeAiAnalysis {
+  careerLevel: 'entry' | 'mid' | 'senior' | 'lead' | 'executive' | 'unknown';
+  estimatedYearsOfExperience: number;
+  technicalStrengths: string[];
+  domains: string[];
+  notableTechnologies: string[];
+  potentialSkillGaps: string[];
+  resumeQualitySignals: {
+    clarityScore: number;
+    quantifiedImpact: boolean;
+    formattingQuality: string;
+    suggestions: string[];
   };
 }
 
-export class ApiClientError extends Error {
-  public statusCode?: number;
-  public details?: unknown;
+export interface ResumeItem {
+  id: string;
+  candidateId: string;
+  fileName: string;
+  storedFileName: string;
+  mimeType: string;
+  fileSize: number;
+  storageKey: string;
+  storageUrl: string;
+  isActive: boolean;
+  status: 'uploaded' | 'extracting' | 'analyzing' | 'completed' | 'failed';
+  extractedText?: string;
+  parsedData?: ResumeParsedData;
+  aiAnalysis?: ResumeAiAnalysis;
+  uploadedAt: string;
+  processedAt?: string;
+  errorMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
-  constructor(message: string, statusCode?: number, details?: unknown) {
+export interface SkillMatchDetail {
+  skill: string;
+  normalizedSkill: string;
+  matched: boolean;
+  isRequired: boolean;
+  candidateEvidence?: string;
+}
+
+export interface CandidateMatchItem {
+  id: string;
+  jobId: string;
+  candidateId: string | { _id: string; firstName: string; lastName: string; email: string; avatarUrl?: string };
+  applicationId: string | { _id: string; status: string; appliedAt: string };
+  overallScore: number;
+  skillScore: number;
+  experienceScore: number;
+  requiredSkillScore: number;
+  projectEvidenceScore: number;
+  educationCertificationScore: number;
+  roleAlignmentScore: number;
+  matchedSkills: SkillMatchDetail[];
+  missingSkills: SkillMatchDetail[];
+  partialSkills: SkillMatchDetail[];
+  strengths: string[];
+  skillGaps: string[];
+  experienceEvidence: string[];
+  projectEvidence: string[];
+  recommendations: 'Strong Match' | 'Potential Match' | 'Needs Review';
+  concerns: string[];
+  explanation: string;
+  confidence: number;
+  modelVersion: string;
+  reviewNotes?: string;
+  calculatedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class ApiClientError extends Error {
+  public code: string;
+  public statusCode?: number;
+
+  constructor(message: string, code: string = 'UNKNOWN_ERROR', statusCode?: number) {
     super(message);
     this.name = 'ApiClientError';
+    this.code = code;
     this.statusCode = statusCode;
-    this.details = details;
   }
+}
+
+let accessTokenMemory: string | null = null;
+
+export function setMemoryAccessToken(token: string | null) {
+  accessTokenMemory = token;
+}
+
+export function getMemoryAccessToken(): string | null {
+  return accessTokenMemory;
 }
 
 async function request<T>(
@@ -38,49 +237,116 @@ async function request<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL.replace(/\/$/, '')}/${endpoint.replace(/^\//, '')}`;
 
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {}),
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string> || {}),
   };
+
+  if (!(options.body instanceof FormData) && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (accessTokenMemory && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${accessTokenMemory}`;
+  }
 
   try {
     const response = await fetch(url, {
       ...options,
       headers,
+      credentials: 'include',
     });
 
-    const data = await response.json();
+    const body = await response.json();
 
-    if (!response.ok) {
+    if (!response.ok || body.success === false) {
+      const errObj = body.error || {};
       throw new ApiClientError(
-        data.message || `API HTTP Error ${response.status}`,
-        response.status,
-        data
+        errObj.message || body.message || `HTTP Error ${response.status}`,
+        errObj.code || 'API_ERROR',
+        response.status
       );
     }
 
-    return data as T;
+    return body.data as T;
   } catch (error) {
     if (error instanceof ApiClientError) {
       throw error;
     }
     throw new ApiClientError(
-      (error as Error).message || 'Failed to connect to HireMind AI API server'
+      (error as Error).message || 'Failed to communicate with HireMind AI server',
+      'NETWORK_ERROR'
     );
   }
 }
 
 export const apiClient = {
-  getHealth: (): Promise<HealthResponse> => request<HealthResponse>('/health'),
-  
-  // Future Phase API Service Hooks
-  get: <T>(endpoint: string, options?: RequestInit): Promise<T> =>
-    request<T>(endpoint, { method: 'GET', ...options }),
+  getHealth: () => request<unknown>('/health'),
 
-  post: <T>(endpoint: string, body?: unknown, options?: RequestInit): Promise<T> =>
-    request<T>(endpoint, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      ...options,
-    }),
+  // Auth endpoints
+  register: (payload: unknown) => request<{ user: UserProfile; accessToken: string }>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  login: (payload: unknown) => request<{ user: UserProfile; accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  refresh: () => request<{ user: UserProfile; accessToken: string }>('/auth/refresh', { method: 'POST' }),
+  logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
+  getMe: () => request<{ user: UserProfile }>('/auth/me'),
+  forgotPassword: (email: string) => request<{ message: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (payload: unknown) => request<{ message: string }>('/auth/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyEmail: (token: string) => request<{ message: string }>('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
+
+  // User endpoints
+  updateProfile: (payload: unknown) => request<{ user: UserProfile }>('/users/me', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  // Admin endpoints
+  adminGetUsers: (params?: string) => request<{ users: UserProfile[]; pagination: { total: number; page: number; limit: number; totalPages: number } }>(`/admin/users${params ? `?${params}` : ''}`),
+  adminUpdateRole: (userId: string, role: string) => request<{ user: UserProfile }>(`/admin/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  adminUpdateStatus: (userId: string, isActive: boolean) => request<{ user: UserProfile }>(`/admin/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+
+  // Job endpoints
+  getJobs: (params?: string) => request<{ items: JobItem[]; page: number; limit: number; total: number; totalPages: number }>(`/jobs${params ? `?${params}` : ''}`),
+  getJobById: (id: string) => request<{ job: JobItem; applicantCount?: number }>(`/jobs/${id}`),
+  createJob: (payload: unknown) => request<{ job: JobItem }>('/jobs', { method: 'POST', body: JSON.stringify(payload) }),
+  updateJob: (id: string, payload: unknown) => request<{ job: JobItem }>(`/jobs/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteJob: (id: string) => request<{ message: string }>(`/jobs/${id}`, { method: 'DELETE' }),
+  publishJob: (id: string) => request<{ job: JobItem }>(`/jobs/${id}/publish`, { method: 'POST' }),
+  pauseJob: (id: string) => request<{ job: JobItem }>(`/jobs/${id}/pause`, { method: 'POST' }),
+  closeJob: (id: string) => request<{ job: JobItem }>(`/jobs/${id}/close`, { method: 'POST' }),
+
+  // Application endpoints
+  applyToJob: (jobId: string, payload: unknown) => request<{ application: ApplicationItem }>(`/jobs/${jobId}/apply`, { method: 'POST', body: JSON.stringify(payload) }),
+  getMyApplications: () => request<{ applications: ApplicationItem[] }>('/applications/me'),
+  getApplicationById: (id: string) => request<{ application: ApplicationItem; candidateProfile: CandidateProfileData | null }>(`/applications/${id}`),
+  withdrawApplication: (id: string) => request<{ application: ApplicationItem }>(`/applications/${id}/withdraw`, { method: 'POST' }),
+  getJobApplications: (jobId: string, params?: string) => request<{ applications: ApplicationItem[]; page: number; limit: number; total: number; totalPages: number }>(`/jobs/${jobId}/applications${params ? `?${params}` : ''}`),
+  updateApplicationStatus: (id: string, status: string) => request<{ application: ApplicationItem }>(`/applications/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  updateApplicationNotes: (id: string, recruiterNotes: string) => request<{ application: ApplicationItem }>(`/applications/${id}/notes`, { method: 'PATCH', body: JSON.stringify({ recruiterNotes }) }),
+
+  // Candidate Profile endpoints
+  getCandidateProfile: () => request<{ profile: CandidateProfileData }>('/candidates/profile/me'),
+  updateCandidateProfile: (payload: unknown) => request<{ profile: CandidateProfileData }>('/candidates/profile/me', { method: 'PUT', body: JSON.stringify(payload) }),
+
+  // Resume Intelligence endpoints
+  uploadResume: (file: File) => {
+    const formData = new FormData();
+    formData.append('resume', file);
+    return request<{ resume: ResumeItem }>('/resumes/upload', { method: 'POST', body: formData });
+  },
+  getMyResumes: () => request<{ resumes: ResumeItem[] }>('/resumes/me'),
+  getResumeById: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}`),
+  processResume: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}/process`, { method: 'POST' }),
+  setActiveResume: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}/active`, { method: 'PATCH' }),
+  deleteResume: (id: string) => request<{ message: string }>(`/resumes/${id}`, { method: 'DELETE' }),
+
+  // AI Candidate Matching endpoints
+  analyzeJobMatches: (jobId: string, forceRecalculate = false) =>
+    request<{ totalApplicants: number; processed: number; successful: number; failed: number; matches: CandidateMatchItem[] }>(
+      `/jobs/${jobId}/matches/analyze`,
+      { method: 'POST', body: JSON.stringify({ forceRecalculate }) }
+    ),
+  getJobMatches: (jobId: string, params?: string) =>
+    request<{ matches: CandidateMatchItem[]; count: number }>(`/jobs/${jobId}/matches${params ? `?${params}` : ''}`),
+  getCandidateMatch: (jobId: string, candidateId: string) =>
+    request<{ match: CandidateMatchItem }>(`/jobs/${jobId}/matches/${candidateId}`),
+  recalculateCandidateMatch: (jobId: string, candidateId: string) =>
+    request<{ match: CandidateMatchItem }>(`/jobs/${jobId}/matches/${candidateId}/recalculate`, { method: 'POST' }),
+  updateCandidateMatchNotes: (jobId: string, candidateId: string, reviewNotes: string) =>
+    request<{ message: string }>(`/jobs/${jobId}/matches/${candidateId}/notes`, { method: 'PATCH', body: JSON.stringify({ reviewNotes }) }),
 };
