@@ -1,7 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiClient, UserProfile, setMemoryAccessToken, ApiClientError } from '@/lib/api-client';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { apiClient, UserProfile, setMemoryAccessToken } from '@/lib/api-client';
 
 interface AuthContextType {
   currentUser: UserProfile | null;
@@ -18,6 +18,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const initialRefreshAttempted = useRef<boolean>(false);
 
   const refreshSession = useCallback(async (): Promise<UserProfile | null> => {
     try {
@@ -36,7 +37,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshSession();
+    if (!initialRefreshAttempted.current) {
+      initialRefreshAttempted.current = true;
+      refreshSession();
+    }
   }, [refreshSession]);
 
   const login = async (credentials: unknown): Promise<UserProfile> => {

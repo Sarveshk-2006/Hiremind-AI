@@ -5,7 +5,7 @@ import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient, JobItem, ApplicationItem } from '@/lib/api-client';
-import { Briefcase, Users, UserCheck, CheckCircle2, Plus, ArrowLeft, LogOut, Loader2, Sparkles, AlertCircle, Eye, Calendar } from 'lucide-react';
+import { Briefcase, Users, UserCheck, CheckCircle2, Plus, ArrowLeft, LogOut, Loader2, Sparkles, AlertCircle, Eye, Calendar, Clock, ChevronRight } from 'lucide-react';
 
 export default function RecruiterDashboardPage() {
   const { currentUser, logout } = useAuth();
@@ -47,6 +47,11 @@ export default function RecruiterDashboardPage() {
   const interviewCount = applications.filter((a) => a.status === 'interview').length;
   const offerCount = applications.filter((a) => a.status === 'offer').length;
   const hiredCount = applications.filter((a) => a.status === 'hired').length;
+
+  // Applications Needing Attention (Applied or Screening)
+  const needsAttentionApps = applications
+    .filter((a) => a.status === 'applied' || a.status === 'screening')
+    .slice(0, 5);
 
   return (
     <ProtectedRoute allowedRoles={['recruiter', 'hiring_manager', 'admin']}>
@@ -173,6 +178,51 @@ export default function RecruiterDashboardPage() {
             </div>
 
           </div>
+
+          {/* Section: Needs Recruiter Attention */}
+          {needsAttentionApps.length > 0 && (
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  Candidates Needing Attention ({needsAttentionApps.length})
+                </h3>
+                <span className="text-[10px] text-slate-400">Applications in Applied or Screening stage</span>
+              </div>
+
+              <div className="space-y-3">
+                {needsAttentionApps.map((app) => {
+                  const cand = app.candidateId;
+                  const candName = typeof cand === 'object' && cand ? `${cand.firstName} ${cand.lastName}` : 'Candidate';
+                  return (
+                    <div
+                      key={`attn-${app.id}`}
+                      className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-white">{candName}</span>
+                          <span className="px-2 py-0.5 rounded text-[9px] font-extrabold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                            {app.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          Applied: {new Date(app.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+
+                      <Link
+                        href={`/recruiter/candidates/${app.id}`}
+                        className="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1"
+                      >
+                        Inspect Workspace <ChevronRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Active Job Requisitions List */}
           <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-6">

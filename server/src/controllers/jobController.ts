@@ -17,6 +17,14 @@ function generateSlug(title: string): string {
 
 // POST /api/jobs
 export async function createJob(req: Request, res: Response): Promise<void> {
+  if (mongoose.connection.readyState !== 1) {
+    res.status(503).json({
+      success: false,
+      error: { code: 'DATABASE_OFFLINE', message: 'Database connection is temporarily reconnecting to MongoDB Atlas. Please retry.' },
+    });
+    return;
+  }
+
   const result = createJobSchema.safeParse(req.body);
   if (!result.success) {
     res.status(400).json({
@@ -36,7 +44,7 @@ export async function createJob(req: Request, res: Response): Promise<void> {
   const newJob = await Job.create({
     ...jobData,
     slug,
-    createdBy: req.user!.userId,
+    createdBy: new mongoose.Types.ObjectId(req.user!.userId),
     publishedAt: jobData.status === 'published' ? new Date() : undefined,
   });
 
@@ -258,6 +266,14 @@ export async function deleteJob(req: Request, res: Response): Promise<void> {
 
 // POST /api/jobs/:id/publish
 export async function publishJob(req: Request, res: Response): Promise<void> {
+  if (mongoose.connection.readyState !== 1) {
+    res.status(503).json({
+      success: false,
+      error: { code: 'DATABASE_OFFLINE', message: 'Database connection is temporarily reconnecting to MongoDB Atlas. Please retry.' },
+    });
+    return;
+  }
+
   const id = req.params.id as string;
   const job = await Job.findById(id);
 

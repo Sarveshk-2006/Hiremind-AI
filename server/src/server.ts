@@ -17,6 +17,15 @@ const startServer = async (): Promise<void> => {
     logger.info(`Health Endpoint: http://localhost:${env.port}/api/health`);
   });
 
+  server.on('error', (err: { code?: string; message?: string }) => {
+    if (err.code === 'EADDRINUSE') {
+      logger.error(`[EADDRINUSE] Port ${env.port} is already in use by another process. Refusing to spawn duplicate server.`);
+      process.exit(1);
+    } else {
+      logger.error(`[SERVER ERROR] ${err.message || err}`);
+    }
+  });
+
   // Global exception safety handlers to keep server alive during transient DB network retries
   process.on('unhandledRejection', (reason) => {
     logger.error(`[UNHANDLED REJECTION] ${reason}`);

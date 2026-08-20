@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getMyApplications,
   getApplicationById,
+  getApplicationWorkspace,
   withdrawApplication,
   updateApplicationStatus,
   updateApplicationNotes,
@@ -13,6 +14,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/me', requireRole('candidate'), getMyApplications);
+router.get('/:id/workspace', getApplicationWorkspace);
 router.get('/:id', getApplicationById);
 router.post('/:id/withdraw', requireRole('candidate'), withdrawApplication);
 router.patch('/:id/status', requireRole('recruiter', 'hiring_manager', 'admin'), updateApplicationStatus);

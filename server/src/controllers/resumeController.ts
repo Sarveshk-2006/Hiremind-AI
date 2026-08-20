@@ -16,6 +16,19 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 // In-memory fallback store for offline development & test execution
 const inMemoryResumes: Record<string, Partial<IResume>> = {};
 
+// Helper to ensure MongoDB _id and id are normalized consistently
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatResumeResponse(resumeDoc: any) {
+  if (!resumeDoc) return resumeDoc;
+  const json = typeof resumeDoc.toJSON === 'function' ? resumeDoc.toJSON() : resumeDoc;
+  const id = String(json.id || json._id || '');
+  return {
+    ...json,
+    id,
+    _id: id,
+  };
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE_BYTES },
@@ -109,10 +122,12 @@ export async function uploadResume(req: Request, res: Response): Promise<void> {
           ipAddress: req.ip || '',
         });
 
+        const formattedResume = formatResumeResponse(newResume);
+
         res.status(201).json({
           success: true,
           data: {
-            resume: newResume.toJSON(),
+            resume: formattedResume,
           },
         });
         return;
@@ -147,7 +162,7 @@ export async function uploadResume(req: Request, res: Response): Promise<void> {
     res.status(201).json({
       success: true,
       data: {
-        resume: { id, ...memResume },
+        resume: formatResumeResponse({ id, ...memResume }),
       },
     });
   } catch (error) {
@@ -167,6 +182,11 @@ export async function processResume(req: Request, res: Response): Promise<void> 
   }
 
   const id = req.params.id as string;
+  if (!id || id === 'undefined' || id.trim() === '') {
+    res.status(400).json({ success: false, error: { code: 'INVALID_RESUME_ID', message: 'A valid resume ID is required for AI processing.' } });
+    return;
+  }
+
   const resume = mongoose.connection.readyState === 1 ? await Resume.findById(id).catch(() => null) : null;
   const memResume = inMemoryResumes[id];
 
@@ -189,15 +209,11 @@ export async function processResume(req: Request, res: Response): Promise<void> 
   try {
     const fileBuffer = await ResumeStorageService.getFileBuffer(storageKey);
 
-    let extractedText = '';
-    try {
-      extractedText = await ResumeTextExtractionService.extractText(fileBuffer, mimeType, fileName);
-    } catch (extError) {
-      logger.warn(`[TEXT EXTRACTION FALLBACK] ${(extError as Error).message}`);
-      // Fallback sample text for unparseable test buffers
-      extractedText = 'John Candidate - Senior Software Engineer. Experience at TechCorp building Node.js, React, TypeScript, and MongoDB APIs.';
-    }
+    // 1. Text Extraction
+    const extractedText = await ResumeTextExtractionService.extractText(fileBuffer, mimeType, fileName);
+    logger.info(`[RESUME EXTRACTION SUCCESS] Resume ID: ${id}, Mime: ${mimeType}, Chars: ${extractedText.length}`);
 
+    // 2. AI Intelligence Analysis via Gemini
     const aiResult = await ResumeAnalysisService.analyzeResume(extractedText);
 
     if (resume) {
@@ -211,7 +227,7 @@ export async function processResume(req: Request, res: Response): Promise<void> 
 
       res.status(200).json({
         success: true,
-        data: { resume: resume.toJSON() },
+        data: { resume: formatResumeResponse(resume) },
       });
       return;
     }
@@ -226,11 +242,13 @@ export async function processResume(req: Request, res: Response): Promise<void> 
 
       res.status(200).json({
         success: true,
-        data: { resume: { id, ...memResume } },
+        data: { resume: formatResumeResponse({ id, ...memResume }) },
       });
+      return;
     }
   } catch (error) {
     const errorMsg = (error as Error).message || 'Failed to process resume.';
+    logger.error(`[RESUME PROCESSING FAILED] Resume ID: ${id}, Error: ${errorMsg}`);
 
     if (resume) {
       resume.status = 'failed';
@@ -260,7 +278,7 @@ export async function getMyResumes(req: Request, res: Response): Promise<void> {
       const dbResumes = await Resume.find({ candidateId: req.user.userId }).sort({ createdAt: -1 });
       res.status(200).json({
         success: true,
-        data: { resumes: dbResumes.map((r) => r.toJSON()) },
+        data: { resumes: dbResumes.map(formatResumeResponse) },
       });
       return;
     } catch (dbError) {
@@ -270,7 +288,7 @@ export async function getMyResumes(req: Request, res: Response): Promise<void> {
 
   const memResumes = Object.entries(inMemoryResumes)
     .filter(([, r]) => r.candidateId?.toString() === req.user?.userId)
-    .map(([id, r]) => ({ id, ...r }));
+    .map(([id, r]) => formatResumeResponse({ id, ...r }));
 
   res.status(200).json({
     success: true,
@@ -286,6 +304,11 @@ export async function getResumeById(req: Request, res: Response): Promise<void> 
   }
 
   const id = req.params.id as string;
+  if (!id || id === 'undefined' || id.trim() === '') {
+    res.status(400).json({ success: false, error: { code: 'INVALID_RESUME_ID', message: 'A valid resume ID is required.' } });
+    return;
+  }
+
   const dbResume = mongoose.connection.readyState === 1 ? await Resume.findById(id).catch(() => null) : null;
   const memResume = inMemoryResumes[id];
 
@@ -322,7 +345,7 @@ export async function getResumeById(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const output = dbResume ? dbResume.toJSON() : { id, ...memResume };
+  const output = dbResume ? formatResumeResponse(dbResume) : formatResumeResponse({ id, ...memResume });
 
   res.status(200).json({
     success: true,
@@ -338,6 +361,11 @@ export async function setActiveResume(req: Request, res: Response): Promise<void
   }
 
   const id = req.params.id as string;
+  if (!id || id === 'undefined' || id.trim() === '') {
+    res.status(400).json({ success: false, error: { code: 'INVALID_RESUME_ID', message: 'A valid resume ID is required.' } });
+    return;
+  }
+
   const dbResume = mongoose.connection.readyState === 1 ? await Resume.findById(id).catch(() => null) : null;
   const memResume = inMemoryResumes[id];
 
@@ -357,7 +385,7 @@ export async function setActiveResume(req: Request, res: Response): Promise<void
     await Resume.updateMany({ candidateId: req.user.userId }, { isActive: false });
     dbResume.isActive = true;
     await dbResume.save();
-    res.status(200).json({ success: true, data: { resume: dbResume.toJSON() } });
+    res.status(200).json({ success: true, data: { resume: formatResumeResponse(dbResume) } });
     return;
   }
 
@@ -366,7 +394,7 @@ export async function setActiveResume(req: Request, res: Response): Promise<void
       if (r.candidateId?.toString() === req.user?.userId) r.isActive = false;
     });
     memResume.isActive = true;
-    res.status(200).json({ success: true, data: { resume: { id, ...memResume } } });
+    res.status(200).json({ success: true, data: { resume: formatResumeResponse({ id, ...memResume }) } });
   }
 }
 
@@ -378,6 +406,11 @@ export async function deleteResume(req: Request, res: Response): Promise<void> {
   }
 
   const id = req.params.id as string;
+  if (!id || id === 'undefined' || id.trim() === '') {
+    res.status(400).json({ success: false, error: { code: 'INVALID_RESUME_ID', message: 'A valid resume ID is required.' } });
+    return;
+  }
+
   const dbResume = mongoose.connection.readyState === 1 ? await Resume.findById(id).catch(() => null) : null;
   const memResume = inMemoryResumes[id];
 

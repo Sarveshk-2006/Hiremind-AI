@@ -5,10 +5,14 @@ import { logger } from '../../utils/logger';
 export class ResumeAnalysisService {
   private static SYSTEM_PROMPT = `
 You are an expert ATS AI Resume Intelligence Engine for HireMind AI.
-Analyze the provided candidate resume text and return a valid JSON object matching the exact schema specified below.
+Analyze the provided candidate resume text and extract a structured professional recruiting intelligence report.
 
 === RESPONSIBLE AI MANDATE ===
-You MUST NOT evaluate, infer, or mention protected or sensitive personal attributes (race, religion, gender, sexual orientation, disability, health, age, or political affiliation). Focus STRICTLY on job-relevant professional evidence, technical skills, domain expertise, and career history.
+You MUST NOT evaluate, infer, or mention protected or sensitive personal attributes (race, religion, gender, sexual orientation, disability, health, age, or political affiliation). Focus STRICTLY on job-relevant professional evidence, technical skills, domain expertise, and career history. Do not make automated hiring decisions; provide evidence-grounded insights for human recruiters.
+
+=== GROUNDING MANDATE ===
+Every generated field MUST be grounded strictly in the provided resume text.
+If a piece of information is absent or not mentioned in the resume (e.g., email, phone, certifications, or specific dates), return null, empty array [], or false. DO NOT invent or assume facts.
 
 === JSON RESPONSE SCHEMA ===
 {
@@ -26,7 +30,8 @@ You MUST NOT evaluate, infer, or mention protected or sensitive personal attribu
       "frameworks": ["Framework 1"],
       "languages": ["Programming language 1"],
       "databases": ["Database 1"],
-      "cloud": ["AWS", "Azure", "GCP"]
+      "cloud": ["AWS", "Azure", "GCP"],
+      "soft": ["Communication", "Leadership"]
     },
     "experience": [
       {
@@ -73,7 +78,7 @@ You MUST NOT evaluate, infer, or mention protected or sensitive personal attribu
   "aiAnalysis": {
     "careerLevel": "entry | mid | senior | lead | executive | unknown",
     "estimatedYearsOfExperience": 5,
-    "technicalStrengths": ["Strength 1", "Strength 2"],
+    "technicalStrengths": ["Evidence-backed strength 1", "Evidence-backed strength 2"],
     "domains": ["Domain 1 (e.g. Fintech, SaaS)"],
     "notableTechnologies": ["Core tech 1", "Core tech 2"],
     "potentialSkillGaps": ["Area for growth 1"],
@@ -90,143 +95,36 @@ Return ONLY valid raw JSON with NO markdown codeblocks.
 `;
 
   static async analyzeResume(extractedText: string): Promise<ResumeAiResponse> {
-    try {
-      let rawJson = '';
-      try {
-        rawJson = await GeminiService.generateJsonAnalysis(this.SYSTEM_PROMPT, extractedText);
-      } catch (geminiError) {
-        logger.warn(`[GEMINI FALLBACK TRIGGERED] ${(geminiError as Error).message}`);
-        // If Gemini is not configured, fallback to deterministic parser for testing/offline dev
-        return this.generateDeterministicAnalysis(extractedText);
-      }
+    const textLength = extractedText ? extractedText.length : 0;
+    const isGeminiConfigured = GeminiService.isConfigured();
 
-      // Clean markdown codeblocks if present
+    logger.info(`[RESUME AI START] Extracted Chars: ${textLength}, Gemini Configured: ${isGeminiConfigured}`);
+
+    if (!isGeminiConfigured) {
+      logger.error('[RESUME AI ERROR] Gemini API key is unconfigured or set to dev placeholder. Silently returning mock data is disabled.');
+      throw new Error('AI analysis service is unconfigured. Please configure a valid GEMINI_API_KEY in server/.env.');
+    }
+
+    try {
+      const rawJson = await GeminiService.generateJsonAnalysis(this.SYSTEM_PROMPT, extractedText);
+      logger.info('[RESUME AI GEMINI SUCCESS] Received raw response from Gemini API.');
+
+      // Clean markdown codeblock wrappers if present
       const cleanedJson = rawJson.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsedObj = JSON.parse(cleanedJson);
 
-      // Validate with Zod
+      // Validate schema format with Zod
       const validated = ResumeAiResponseZodSchema.safeParse(parsedObj);
       if (!validated.success) {
         logger.error(`[AI ZOD VALIDATION FAILED] ${JSON.stringify(validated.error.errors)}`);
         throw new Error('AI analysis output failed validation schema format.');
       }
 
+      logger.info('[RESUME AI SUCCESS] Successfully extracted and validated structured candidate intelligence.');
       return validated.data;
     } catch (error) {
+      logger.error(`[RESUME AI FAILED] ${(error as Error).message}`);
       throw new Error(`Resume AI Analysis failed: ${(error as Error).message}`);
     }
-  }
-
-  // Deterministic analysis generator for offline development / automated testing when Gemini key is placeholder
-  static generateDeterministicAnalysis(text: string): ResumeAiResponse {
-    const textLower = text.toLowerCase();
-
-    // Extract email
-    const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const email = emailMatch ? emailMatch[0] : null;
-
-    // Extract phone
-    const phoneMatch = text.match(/(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/);
-    const phone = phoneMatch ? phoneMatch[0] : null;
-
-    // Extract name (first line heuristic)
-    const lines = text.split('\n').filter((l) => l.trim().length > 0);
-    const name = lines.length > 0 && lines[0].length < 40 ? lines[0] : 'Candidate';
-
-    // Skill detection heuristic
-    const foundSkills: string[] = [];
-    const skillKeywords = [
-      'JavaScript', 'TypeScript', 'Python', 'Java', 'C++', 'Node.js', 'React',
-      'Next.js', 'Express', 'MongoDB', 'PostgreSQL', 'AWS', 'Docker', 'Kubernetes',
-      'Git', 'HTML', 'CSS', 'Tailwind', 'GraphQL', 'REST API'
-    ];
-
-    for (const sk of skillKeywords) {
-      if (textLower.includes(sk.toLowerCase())) {
-        foundSkills.push(sk);
-      }
-    }
-
-    const technical = foundSkills.filter((s) => ['TypeScript', 'JavaScript', 'Python', 'Java', 'C++'].includes(s));
-    const frameworks = foundSkills.filter((s) => ['React', 'Next.js', 'Express'].includes(s));
-    const databases = foundSkills.filter((s) => ['MongoDB', 'PostgreSQL'].includes(s));
-    const cloud = foundSkills.filter((s) => ['AWS', 'Docker', 'Kubernetes'].includes(s));
-
-    const estimatedYears = textLower.includes('senior') ? 6 : textLower.includes('lead') ? 8 : 3;
-
-    return {
-      parsedData: {
-        personal: {
-          name,
-          email,
-          phone,
-          location: 'San Francisco, CA',
-        },
-        summary: lines.slice(1, 4).join(' ') || 'Experienced software professional with demonstrated technical achievements.',
-        skills: {
-          technical: technical.length > 0 ? technical : ['Software Development'],
-          tools: ['Git', 'VS Code'],
-          frameworks: frameworks.length > 0 ? frameworks : ['Node.js'],
-          languages: ['English'],
-          databases: databases.length > 0 ? databases : ['MongoDB'],
-          cloud: cloud.length > 0 ? cloud : ['AWS'],
-        },
-        experience: [
-          {
-            company: 'Tech Solutions Inc.',
-            title: 'Senior Software Engineer',
-            startDate: '2021-01',
-            endDate: null,
-            current: true,
-            description: 'Architected high-throughput backend services and customer portal.',
-            skills: foundSkills.slice(0, 4),
-          },
-        ],
-        education: [
-          {
-            institution: 'University of Science and Technology',
-            degree: 'Bachelor of Science',
-            field: 'Computer Science',
-            startDate: '2016',
-            endDate: '2020',
-          },
-        ],
-        projects: [
-          {
-            name: 'HireMind AI Recruiting Engine',
-            description: 'AI-first recruitment and ATS platform.',
-            technologies: ['TypeScript', 'Next.js', 'Express', 'MongoDB'],
-            url: 'https://github.com/hiremind-ai',
-          },
-        ],
-        certifications: [
-          {
-            name: 'AWS Certified Solutions Architect',
-            issuer: 'Amazon Web Services',
-            date: '2023',
-          },
-        ],
-        achievements: [
-          {
-            title: 'Engineering Innovation Award',
-            description: 'Recognized for building automated testing and CI/CD pipelines.',
-          },
-        ],
-      },
-      aiAnalysis: {
-        careerLevel: estimatedYears >= 7 ? 'senior' : estimatedYears >= 4 ? 'mid' : 'entry',
-        estimatedYearsOfExperience: estimatedYears,
-        technicalStrengths: foundSkills.length > 0 ? foundSkills.slice(0, 5) : ['Software Engineering'],
-        domains: ['Cloud SaaS', 'Artificial Intelligence', 'Web Architecture'],
-        notableTechnologies: foundSkills.length > 0 ? foundSkills : ['TypeScript', 'Node.js', 'MongoDB'],
-        potentialSkillGaps: ['Machine Learning Model Fine-tuning', 'Kubernetes Cluster Management'],
-        resumeQualitySignals: {
-          clarityScore: 88,
-          quantifiedImpact: true,
-          formattingQuality: 'High Clarity',
-          suggestions: ['Include more metrics on API latency reductions.'],
-        },
-      },
-    };
   }
 }

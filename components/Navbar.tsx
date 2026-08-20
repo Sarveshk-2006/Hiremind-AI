@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/context/AuthContext';
+import NotificationBell from './NotificationBell';
 import { Sparkles, Sun, Moon, Menu, X, ArrowRight, ShieldCheck, LogOut, User, Briefcase, FileText, Cpu } from 'lucide-react';
 
 export default function Navbar() {
@@ -117,6 +118,8 @@ export default function Navbar() {
 
         {/* Desktop Action Buttons & Theme Switcher */}
         <div className="hidden md:flex items-center gap-3">
+          {isAuthenticated && <NotificationBell />}
+
           {mounted && (
             <button
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -169,6 +172,7 @@ export default function Navbar() {
 
         {/* Mobile menu trigger */}
         <div className="flex md:hidden items-center gap-2">
+          {isAuthenticated && <NotificationBell />}
           {mounted && (
             <button
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}

@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import { env } from './env';
 
+mongoose.set('strictQuery', true);
+mongoose.set('bufferCommands', false);
+
 export interface DatabaseStatus {
   state: 'connected' | 'connecting' | 'disconnected' | 'disconnecting' | 'uninitialized';
   host?: string;
@@ -9,18 +12,19 @@ export interface DatabaseStatus {
 
 export const connectDatabase = async (): Promise<void> => {
   try {
-    mongoose.set('strictQuery', true);
-
     const conn = await mongoose.connect(env.mongodbUri, {
       dbName: 'hiremind-ai',
-      serverSelectionTimeoutMS: 2000,
-      connectTimeoutMS: 2000,
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 5000,
     });
 
     console.log(`[DATABASE] MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);
   } catch (error) {
     console.error(`[DATABASE] MongoDB Connection Warning: ${(error as Error).message}`);
-    console.warn('[DATABASE] Backend running with database retry state.');
+    console.warn('[DATABASE] Retrying connection to MongoDB Atlas in 3 seconds...');
+    setTimeout(() => {
+      connectDatabase().catch(() => {});
+    }, 3000);
   }
 };
 

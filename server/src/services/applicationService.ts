@@ -1,5 +1,7 @@
 import { IApplication, ApplicationStatus } from '../models/Application';
 import { logAudit } from './auditService';
+import { createNotification } from './notificationService';
+import { NotificationType } from '../models/Notification';
 import mongoose from 'mongoose';
 
 // Map of allowed status transitions
@@ -61,6 +63,21 @@ export async function transitionApplicationStatus(
       newStatus,
     },
     ipAddress,
+  });
+
+  // Trigger in-app notification for candidate
+  let notifType: NotificationType = 'application_stage_changed';
+  if (newStatus === 'shortlisted') notifType = 'candidate_shortlisted';
+  else if (newStatus === 'interview') notifType = 'interview_scheduled';
+  else if (newStatus === 'offer') notifType = 'offer_extended';
+  else if (newStatus === 'hired') notifType = 'candidate_hired';
+
+  await createNotification({
+    userId: application.candidateId,
+    title: `Application Stage: ${newStatus.toUpperCase()}`,
+    message: `Your job application stage has been updated to '${newStatus}'.`,
+    type: notifType,
+    link: `/candidate/applications`,
   });
 
   return application;

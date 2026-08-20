@@ -62,6 +62,7 @@ export interface ApplicationItem {
   withdrawnAt?: string;
   recruiterNotes?: string;
   candidateProfile?: CandidateProfileData | null;
+  match?: CandidateMatchItem | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -101,6 +102,7 @@ export interface ResumeParsedData {
     languages: string[];
     databases: string[];
     cloud: string[];
+    soft?: string[];
   };
   experience: Array<{
     company: string;
@@ -152,6 +154,7 @@ export interface ResumeAiAnalysis {
 
 export interface ResumeItem {
   id: string;
+  _id?: string;
   candidateId: string;
   fileName: string;
   storedFileName: string;
@@ -209,6 +212,47 @@ export interface CandidateMatchItem {
   updatedAt: string;
 }
 
+export interface ScreeningBrief {
+  overallScore: number;
+  recommendation: 'Strong Match' | 'Potential Match' | 'Needs Review';
+  dimensionScores: {
+    skillScore: number;
+    experienceScore: number;
+    requiredSkillScore: number;
+    projectEvidenceScore: number;
+    educationCertificationScore: number;
+    roleAlignmentScore: number;
+  };
+  strongMatches: string[];
+  partialMatches: string[];
+  missingOrUnclear: string[];
+  evidence: string[];
+  concerns: string[];
+  interviewFocus: string[];
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface AuditLogItem {
+  id: string;
+  actorUserId?: string;
+  action: string;
+  targetUserId?: string;
+  metadata?: Record<string, unknown>;
+  ipAddress?: string;
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: string;
+  link?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
 export class ApiClientError extends Error {
   public code: string;
   public statusCode?: number;
@@ -229,6 +273,17 @@ export function setMemoryAccessToken(token: string | null) {
 
 export function getMemoryAccessToken(): string | null {
   return accessTokenMemory;
+}
+
+export function normalizeResume(raw: unknown): ResumeItem {
+  if (!raw || typeof raw !== 'object') return raw as ResumeItem;
+  const obj = raw as Record<string, unknown>;
+  const id = String(obj.id || obj._id || '');
+  return {
+    ...(obj as unknown as ResumeItem),
+    id,
+    _id: id,
+  };
 }
 
 async function request<T>(
@@ -314,6 +369,17 @@ export const apiClient = {
   applyToJob: (jobId: string, payload: unknown) => request<{ application: ApplicationItem }>(`/jobs/${jobId}/apply`, { method: 'POST', body: JSON.stringify(payload) }),
   getMyApplications: () => request<{ applications: ApplicationItem[] }>('/applications/me'),
   getApplicationById: (id: string) => request<{ application: ApplicationItem; candidateProfile: CandidateProfileData | null }>(`/applications/${id}`),
+  getApplicationWorkspace: (id: string) =>
+    request<{
+      application: ApplicationItem;
+      job: JobItem;
+      candidate: UserProfile;
+      candidateProfile: CandidateProfileData | null;
+      resume: ResumeItem | null;
+      match: CandidateMatchItem | null;
+      screeningBrief: ScreeningBrief;
+      auditLogs: AuditLogItem[];
+    }>(`/applications/${id}/workspace`),
   withdrawApplication: (id: string) => request<{ application: ApplicationItem }>(`/applications/${id}/withdraw`, { method: 'POST' }),
   getJobApplications: (jobId: string, params?: string) => request<{ applications: ApplicationItem[]; page: number; limit: number; total: number; totalPages: number }>(`/jobs/${jobId}/applications${params ? `?${params}` : ''}`),
   updateApplicationStatus: (id: string, status: string) => request<{ application: ApplicationItem }>(`/applications/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
@@ -324,16 +390,43 @@ export const apiClient = {
   updateCandidateProfile: (payload: unknown) => request<{ profile: CandidateProfileData }>('/candidates/profile/me', { method: 'PUT', body: JSON.stringify(payload) }),
 
   // Resume Intelligence endpoints
-  uploadResume: (file: File) => {
+  uploadResume: async (file: File) => {
     const formData = new FormData();
     formData.append('resume', file);
-    return request<{ resume: ResumeItem }>('/resumes/upload', { method: 'POST', body: formData });
+    const res = await request<{ resume: unknown }>('/resumes/upload', { method: 'POST', body: formData });
+    return { resume: normalizeResume(res.resume) };
   },
-  getMyResumes: () => request<{ resumes: ResumeItem[] }>('/resumes/me'),
-  getResumeById: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}`),
-  processResume: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}/process`, { method: 'POST' }),
-  setActiveResume: (id: string) => request<{ resume: ResumeItem }>(`/resumes/${id}/active`, { method: 'PATCH' }),
-  deleteResume: (id: string) => request<{ message: string }>(`/resumes/${id}`, { method: 'DELETE' }),
+  getMyResumes: async () => {
+    const res = await request<{ resumes: unknown[] }>('/resumes/me');
+    return { resumes: (res.resumes || []).map(normalizeResume) };
+  },
+  getResumeById: async (id: string) => {
+    if (!id || id === 'undefined') {
+      throw new ApiClientError('Invalid resume ID provided.', 'INVALID_RESUME_ID', 400);
+    }
+    const res = await request<{ resume: unknown }>(`/resumes/${id}`);
+    return { resume: normalizeResume(res.resume) };
+  },
+  processResume: async (id: string) => {
+    if (!id || id === 'undefined') {
+      throw new ApiClientError('Invalid resume ID provided for AI processing.', 'INVALID_RESUME_ID', 400);
+    }
+    const res = await request<{ resume: unknown }>(`/resumes/${id}/process`, { method: 'POST' });
+    return { resume: normalizeResume(res.resume) };
+  },
+  setActiveResume: async (id: string) => {
+    if (!id || id === 'undefined') {
+      throw new ApiClientError('Invalid resume ID provided.', 'INVALID_RESUME_ID', 400);
+    }
+    const res = await request<{ resume: unknown }>(`/resumes/${id}/active`, { method: 'PATCH' });
+    return { resume: normalizeResume(res.resume) };
+  },
+  deleteResume: async (id: string) => {
+    if (!id || id === 'undefined') {
+      throw new ApiClientError('Invalid resume ID provided.', 'INVALID_RESUME_ID', 400);
+    }
+    return request<{ message: string }>(`/resumes/${id}`, { method: 'DELETE' });
+  },
 
   // AI Candidate Matching endpoints
   analyzeJobMatches: (jobId: string, forceRecalculate = false) =>
@@ -349,4 +442,9 @@ export const apiClient = {
     request<{ match: CandidateMatchItem }>(`/jobs/${jobId}/matches/${candidateId}/recalculate`, { method: 'POST' }),
   updateCandidateMatchNotes: (jobId: string, candidateId: string, reviewNotes: string) =>
     request<{ message: string }>(`/jobs/${jobId}/matches/${candidateId}/notes`, { method: 'PATCH', body: JSON.stringify({ reviewNotes }) }),
+
+  // Notification endpoints
+  getMyNotifications: () => request<{ notifications: NotificationItem[]; unreadCount: number }>('/notifications'),
+  markNotificationAsRead: (id: string) => request<{ notification: NotificationItem }>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsAsRead: () => request<{ message: string }>('/notifications/read-all', { method: 'PATCH' }),
 };

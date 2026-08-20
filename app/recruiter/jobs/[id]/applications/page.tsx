@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { apiClient, ApplicationItem, JobItem } from '@/lib/api-client';
-import { Search, ArrowLeft, Loader2, AlertCircle, Sparkles, FileText, CheckCircle2, RefreshCw, MessageSquare } from 'lucide-react';
+import { Search, ArrowLeft, Loader2, AlertCircle, Sparkles, RefreshCw, ChevronRight, UserCheck } from 'lucide-react';
 
 const PIPELINE_STAGES: Array<{ id: ApplicationItem['status']; label: string; color: string }> = [
   { id: 'applied', label: 'Applied', color: 'border-blue-500/40 text-blue-400 bg-blue-500/10' },
@@ -20,6 +20,7 @@ const PIPELINE_STAGES: Array<{ id: ApplicationItem['status']; label: string; col
 
 export default function RecruiterPipelinePage() {
   const params = useParams();
+  const router = useRouter();
   const jobId = params?.id as string;
 
   const [job, setJob] = useState<JobItem | null>(null);
@@ -28,9 +29,6 @@ export default function RecruiterPipelinePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [selectedApp, setSelectedApp] = useState<ApplicationItem | null>(null);
-  const [recruiterNotes, setRecruiterNotes] = useState('');
-  const [isUpdatingNotes, setIsUpdatingNotes] = useState(false);
   const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
 
   const fetchPipelineData = useCallback(async () => {
@@ -63,29 +61,10 @@ export default function RecruiterPipelinePage() {
       setApplications((prev) =>
         prev.map((a) => (a.id === appId ? { ...a, status: res.application.status } : a))
       );
-      if (selectedApp && selectedApp.id === appId) {
-        setSelectedApp({ ...selectedApp, status: res.application.status });
-      }
     } catch (err: unknown) {
       setErrorMsg((err as Error).message || 'Invalid status transition');
     } finally {
       setUpdatingAppId(null);
-    }
-  };
-
-  const handleSaveNotes = async () => {
-    if (!selectedApp) return;
-    setIsUpdatingNotes(true);
-    try {
-      const res = await apiClient.updateApplicationNotes(selectedApp.id, recruiterNotes);
-      setApplications((prev) =>
-        prev.map((a) => (a.id === selectedApp.id ? { ...a, recruiterNotes: res.application.recruiterNotes } : a))
-      );
-      setSelectedApp({ ...selectedApp, recruiterNotes: res.application.recruiterNotes });
-    } catch (err: unknown) {
-      alert((err as Error).message || 'Failed to save notes');
-    } finally {
-      setIsUpdatingNotes(false);
     }
   };
 
@@ -146,7 +125,7 @@ export default function RecruiterPipelinePage() {
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-bold text-white">Candidate Applications ({filteredApps.length})</h2>
               <span className="text-xs font-semibold text-slate-400">
-                Kanban Stage Board
+                Click any candidate card to open Candidate Intelligence Workspace
               </span>
             </div>
 
@@ -205,29 +184,30 @@ export default function RecruiterPipelinePage() {
                           stageApps.map((app) => {
                             const cand = app.candidateId as unknown as { firstName?: string; lastName?: string; email?: string };
                             const prof = app.candidateProfile;
+                            const match = app.match;
 
                             return (
                               <div
                                 key={app.id}
-                                onClick={() => {
-                                  setSelectedApp(app);
-                                  setRecruiterNotes(app.recruiterNotes || '');
-                                }}
+                                onClick={() => router.push(`/recruiter/candidates/${app.id}`)}
                                 className="p-4 rounded-2xl bg-slate-950 border border-slate-800 hover:border-brand-500/50 cursor-pointer transition-all space-y-3 shadow-md hover:shadow-brand-500/5 group"
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <div>
-                                    <h4 className="text-sm font-bold text-white group-hover:text-brand-400 transition-colors">
+                                    <h4 className="text-sm font-bold text-white group-hover:text-brand-400 transition-colors flex items-center gap-1">
                                       {cand?.firstName} {cand?.lastName}
+                                      <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-brand-400" />
                                     </h4>
                                     <p className="text-[11px] font-mono text-slate-400 truncate max-w-[180px]">
                                       {cand?.email}
                                     </p>
                                   </div>
 
-                                  <span className="text-[10px] font-mono text-slate-500">
-                                    {new Date(app.appliedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                  </span>
+                                  {match && (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-brand-500/10 text-brand-400 border border-brand-500/30">
+                                      {match.overallScore}%
+                                    </span>
+                                  )}
                                 </div>
 
                                 {prof?.headline && (
@@ -236,16 +216,24 @@ export default function RecruiterPipelinePage() {
                                   </p>
                                 )}
 
-                                {prof && (
-                                  <div className="text-[11px] text-slate-400 flex items-center gap-2 font-mono">
-                                    <span>{prof.yearsOfExperience || 0} yrs exp</span>
+                                {match?.recommendations && (
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                                      match.recommendations === 'Strong Match'
+                                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                                        : match.recommendations === 'Potential Match'
+                                        ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/30'
+                                        : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                                    }`}>
+                                      {match.recommendations}
+                                    </span>
                                   </div>
                                 )}
 
                                 {prof?.skills && prof.skills.length > 0 && (
                                   <div className="flex flex-wrap gap-1">
                                     {prof.skills.slice(0, 3).map((sk, idx) => (
-                                      <span key={idx} className="px-1.5 py-0.5 rounded bg-slate-900 text-[9px] font-mono text-slate-300 border border-slate-800">
+                                      <span key={`sk-${sk}-${idx}`} className="px-1.5 py-0.5 rounded bg-slate-900 text-[9px] font-mono text-slate-300 border border-slate-800">
                                         {sk}
                                       </span>
                                     ))}
@@ -282,111 +270,6 @@ export default function RecruiterPipelinePage() {
           )}
 
         </main>
-
-        {/* Candidate Detail Inspection Modal */}
-        {selectedApp && (
-          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="max-w-2xl w-full max-h-[90vh] overflow-y-auto p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-6">
-              
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400 font-extrabold text-xl">
-                    {(selectedApp.candidateId as unknown as { firstName?: string })?.firstName?.[0]}
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-white">
-                      {(selectedApp.candidateId as unknown as { firstName?: string; lastName?: string })?.firstName}{' '}
-                      {(selectedApp.candidateId as unknown as { firstName?: string; lastName?: string })?.lastName}
-                    </h3>
-                    <p className="text-xs font-mono text-slate-400">
-                      {(selectedApp.candidateId as unknown as { email?: string })?.email}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setSelectedApp(null)}
-                  className="text-slate-400 hover:text-white text-sm"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Status Selector in Modal */}
-              <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Current Pipeline Stage</span>
-                <select
-                  value={selectedApp.status}
-                  onChange={(e) => handleStageMove(selectedApp.id, e.target.value as ApplicationItem['status'])}
-                  className="bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 rounded-xl px-3 py-2"
-                >
-                  {PIPELINE_STAGES.map((st) => (
-                    <option key={st.id} value={st.id}>{st.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Candidate Headline & Bio */}
-              {selectedApp.candidateProfile?.headline && (
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-slate-500">Headline</span>
-                  <p className="text-sm font-semibold text-white">{selectedApp.candidateProfile.headline}</p>
-                </div>
-              )}
-
-              {/* Cover Letter */}
-              {selectedApp.coverLetter && (
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                  <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
-                    <FileText className="w-3.5 h-3.5 text-brand-400" /> Cover Letter
-                  </span>
-                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                    {selectedApp.coverLetter}
-                  </p>
-                </div>
-              )}
-
-              {/* Resume Link */}
-              {selectedApp.resumeUrl && (
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-300">Resume Link</span>
-                  <a
-                    href={selectedApp.resumeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold text-brand-400 hover:underline flex items-center gap-1"
-                  >
-                    Open Resume Document &rarr;
-                  </a>
-                </div>
-              )}
-
-              {/* Recruiter Notes */}
-              <div className="space-y-3 pt-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4 text-amber-400" /> Internal Recruiter Notes
-                </label>
-                <textarea
-                  rows={3}
-                  value={recruiterNotes}
-                  onChange={(e) => setRecruiterNotes(e.target.value)}
-                  placeholder="Add confidential notes for hiring managers and team..."
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-                <button
-                  onClick={handleSaveNotes}
-                  disabled={isUpdatingNotes}
-                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5"
-                >
-                  {isUpdatingNotes ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  Save Notes
-                </button>
-              </div>
-
-            </div>
-          </div>
-        )}
-
       </div>
     </ProtectedRoute>
   );

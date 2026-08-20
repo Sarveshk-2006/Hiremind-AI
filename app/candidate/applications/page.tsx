@@ -5,10 +5,20 @@ import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient, ApplicationItem, JobItem } from '@/lib/api-client';
-import { Briefcase, MapPin, Calendar, Clock, LogOut, ArrowLeft, Loader2, AlertCircle, XCircle, RefreshCw } from 'lucide-react';
+import { Briefcase, MapPin, Calendar, Clock, LogOut, ArrowLeft, Loader2, AlertCircle, XCircle, RefreshCw, CheckCircle2 } from 'lucide-react';
+
+const STEPPER_STAGES = [
+  { id: 'applied', label: 'Applied' },
+  { id: 'screening', label: 'Screening' },
+  { id: 'shortlisted', label: 'Shortlisted' },
+  { id: 'interview', label: 'Interview' },
+  { id: 'assessment', label: 'Assessment' },
+  { id: 'offer', label: 'Offer' },
+  { id: 'hired', label: 'Hired' },
+];
 
 export default function CandidateApplicationsPage() {
-  const { currentUser, logout } = useAuth();
+  const { logout } = useAuth();
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -44,6 +54,10 @@ export default function CandidateApplicationsPage() {
     } finally {
       setWithdrawingId(null);
     }
+  };
+
+  const getStageIndex = (status: string) => {
+    return STEPPER_STAGES.findIndex((s) => s.id === status);
   };
 
   const getStatusBadgeClass = (status: string) => {
@@ -110,12 +124,12 @@ export default function CandidateApplicationsPage() {
           
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-white">Application Status Tracker</h2>
+              <h2 className="text-2xl font-bold text-white">Application Pipeline Status Tracker</h2>
               <p className="text-xs text-slate-400">Track your progress across active job applications in real time.</p>
             </div>
             <Link
               href="/jobs"
-              className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs"
+              className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md"
             >
               Browse Open Positions
             </Link>
@@ -150,72 +164,112 @@ export default function CandidateApplicationsPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-6">
               {applications.map((app) => {
                 const job = app.jobId as unknown as JobItem;
                 const isTerminal = app.status === 'withdrawn' || app.status === 'rejected' || app.status === 'hired';
+                const currentStageIdx = getStageIndex(app.status);
 
                 return (
                   <div
                     key={app.id}
-                    className="p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-slate-700 transition-colors"
+                    className="p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl space-y-6 hover:border-slate-700 transition-colors"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getStatusBadgeClass(app.status)}`}>
-                          STAGE: {app.status}
-                        </span>
-                        {job?.department && (
-                          <span className="text-[10px] font-bold uppercase text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                            {job.department}
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${getStatusBadgeClass(app.status)}`}>
+                            {app.status}
                           </span>
-                        )}
-                      </div>
-
-                      <h3 className="text-lg font-bold text-white">
-                        {job?.title || 'Job Posting'}
-                      </h3>
-
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
-                        {job?.location && (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-accent-cyan" /> {job.location} ({job.workplaceType})
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-slate-500" /> Applied: {new Date(app.appliedAt).toLocaleDateString()}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-500" /> Updated: {new Date(app.lastStatusChangedAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {job?.id && (
-                        <Link
-                          href={`/jobs/${job.id}`}
-                          className="px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-800 transition-colors"
-                        >
-                          View Job Detail
-                        </Link>
-                      )}
-
-                      {!isTerminal && (
-                        <button
-                          disabled={withdrawingId === app.id}
-                          onClick={() => handleWithdraw(app.id)}
-                          className="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50"
-                        >
-                          {withdrawingId === app.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <XCircle className="w-3.5 h-3.5" />
+                          {job?.department && (
+                            <span className="text-[10px] font-bold uppercase text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                              {job.department}
+                            </span>
                           )}
-                          Withdraw
-                        </button>
-                      )}
+                        </div>
+
+                        <h3 className="text-lg font-bold text-white mt-1">
+                          {job?.title || 'Job Posting'}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+                          {job?.location && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-accent-cyan" /> {job.location} ({job.workplaceType})
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-slate-500" /> Applied: {new Date(app.appliedAt).toLocaleDateString()}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-slate-500" /> Updated: {new Date(app.lastStatusChangedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        {job?.id && (
+                          <Link
+                            href={`/jobs/${job.id}`}
+                            className="px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 hover:bg-slate-800 transition-colors"
+                          >
+                            View Job Detail
+                          </Link>
+                        )}
+
+                        {!isTerminal && (
+                          <button
+                            disabled={withdrawingId === app.id}
+                            onClick={() => handleWithdraw(app.id)}
+                            className="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                          >
+                            {withdrawingId === app.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <XCircle className="w-3.5 h-3.5" />
+                            )}
+                            Withdraw
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {/* Interactive 7-Stage Pipeline Visual Stepper */}
+                    {app.status !== 'rejected' && app.status !== 'withdrawn' ? (
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Hiring Pipeline Progress</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
+                          {STEPPER_STAGES.map((step, idx) => {
+                            const isPassed = currentStageIdx >= idx;
+                            const isCurrent = currentStageIdx === idx;
+
+                            return (
+                              <div
+                                key={`step-${step.id}-${idx}`}
+                                className={`p-2.5 rounded-xl border text-center space-y-1 transition-all ${
+                                  isCurrent
+                                    ? 'bg-brand-600/20 border-brand-500 text-brand-300 ring-1 ring-brand-500/40'
+                                    : isPassed
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                    : 'bg-slate-950 border-slate-800/80 text-slate-600'
+                                }`}
+                              >
+                                <div className="text-[9px] font-extrabold uppercase flex items-center justify-center gap-1">
+                                  {isPassed ? <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" /> : null}
+                                  Step {idx + 1}
+                                </div>
+                                <div className="text-[11px] font-bold truncate">{step.label}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-xs text-slate-400 flex items-center justify-between">
+                        <span>Application Status: <strong className="text-white uppercase">{app.status}</strong></span>
+                        <span className="text-[11px] text-slate-500 font-mono">Terminal Application State</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -8,6 +8,7 @@ import applicationRoutes from './applicationRoutes';
 import candidateProfileRoutes from './candidateProfileRoutes';
 import resumeRoutes from './resumeRoutes';
 import matchingRoutes from './matchingRoutes';
+import notificationRoutes from './notificationRoutes';
 
 const apiRouter = Router();
 
@@ -20,5 +21,6 @@ apiRouter.use('/jobs/:jobId/matches', matchingRoutes);
 apiRouter.use('/applications', applicationRoutes);
 apiRouter.use('/candidates/profile', candidateProfileRoutes);
 apiRouter.use('/resumes', resumeRoutes);
+apiRouter.use('/notifications', notificationRoutes);
 
 export default apiRouter;
